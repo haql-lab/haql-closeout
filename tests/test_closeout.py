@@ -373,3 +373,159 @@ class TestCLI(unittest.TestCase):
     def test_module_entry_point_exists(self):
         self.assertTrue(Path(__file__).resolve().parents[1].joinpath(
             "haql_closeout", "__main__.py").exists())
+
+
+class TestInteractiveLicenseActivation(unittest.TestCase):
+    """First-run activation: same flow as haql-qc and haql-rrc."""
+
+    SEED = b"\x5a" * 32
+    CSV = (
+        "well_id,date,oil_bbl_per_d,oil_prod_bbl_per_d,oil_sold_bbl_per_d\n"
+        "W1,2024-01-01,100,100,100\n"
+    )
+
+    def setUp(self):
+        from haql_closeout.cli import main
+        self.main = main
+
+    def _run(self, *args):
+        import contextlib
+        import io
+
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            rc = self.main(list(args))
+        return rc, buf.getvalue()
+
+    def _patched_license_env(self):
+        import contextlib
+        import os
+        import unittest.mock as mock
+
+        from haql_qc import licensing
+
+        saved = {}
+        for k in ("HAQL_LICENSE", "HAQL_LICENSE_FILE"):
+            saved[k] = os.environ.get(k)
+            os.environ.pop(k, None)
+
+        @contextlib.contextmanager
+        def _ctx():
+            root = tempfile.TemporaryDirectory()
+            patched = tuple(Path(root.name) / f"license_{i}.key" for i in range(2))
+            try:
+                with mock.patch.object(
+                    licensing, "DEFAULT_LICENSE_PATHS", patched
+                ), mock.patch.object(
+                    licensing, "EMBEDDED_PUBLIC_KEY", _license_public_key(self.SEED)
+                ):
+                    yield patched
+            finally:
+                root.cleanup()
+                for k, v in saved.items():
+                    if v is None:
+                        os.environ.pop(k, None)
+                    else:
+                        os.environ[k] = v
+
+        return _ctx()
+
+    def _fake_tty(self, text):
+        import contextlib
+        import unittest.mock as mock
+
+        @contextlib.contextmanager
+        def _ctx():
+            stdin = mock.Mock()
+            stdin.isatty.return_value = True
+            with mock.patch("haql_closeout.cli.sys.stdin", stdin), mock.patch(
+                "haql_closeout.cli.input", side_effect=[text]
+            ):
+                yield
+
+        return _ctx()
+
+    def _token(self, **over):
+        from tests.test_licensing import good_payload, mint
+
+        return mint(good_payload(**over), seed=self.SEED)
+
+    def _csv(self):
+        import os
+        import shutil
+
+        d = tempfile.mkdtemp()
+        p = Path(d) / "c.csv"
+        p.write_text(self.CSV, encoding="utf-8")
+        self.addCleanup(
+            lambda: shutil.rmtree(d, ignore_errors=True)
+            if os.path.exists(d)
+            else None
+        )
+        return str(p)
+
+    def test_first_run_prompts_and_saves_pasted_key(self):
+        with self._patched_license_env() as default_paths, self._fake_tty(
+            self._token()
+        ):
+            rc, output = self._run("-i", self._csv())
+            self.assertEqual(rc, 0, output)
+            self.assertIn("License saved", output)
+            self.assertTrue(default_paths[0].exists())
+            self.assertTrue(
+                default_paths[0].read_text(encoding="utf-8").startswith("HAQL1.")
+            )
+
+    def test_entering_an_invalid_key_is_rejected_and_still_runs(self):
+        with self._patched_license_env() as default_paths, self._fake_tty(
+            "HAQL1.junk.garbage"
+        ):
+            rc, output = self._run("-i", self._csv())
+            self.assertEqual(rc, 0, output)
+            self.assertIn("rejected", output)
+            self.assertFalse(default_paths[0].exists())
+
+    def test_pressing_enter_continues_in_evaluation_mode(self):
+        with self._patched_license_env() as default_paths, self._fake_tty(""):
+            rc, output = self._run("-i", self._csv())
+            self.assertEqual(rc, 0, output)
+            self.assertIn("evaluation mode", output)
+            self.assertFalse(default_paths[0].exists())
+
+    def test_non_tty_never_prompts(self):
+        import unittest.mock as mock
+
+        with self._patched_license_env() as default_paths, mock.patch(
+            "haql_closeout.cli.sys.stdin", mock.Mock(isatty=lambda: False)
+        ), mock.patch(
+            "haql_closeout.cli.input",
+            side_effect=AssertionError("must not prompt on a non-TTY"),
+        ):
+            rc, output = self._run("-i", self._csv())
+            self.assertEqual(rc, 0, output)
+            self.assertNotIn("Paste your license", output)
+            self.assertFalse(default_paths[0].exists())
+
+    def test_require_license_blocks_without_one(self):
+        import unittest.mock as mock
+
+        with self._patched_license_env(), mock.patch(
+            "haql_closeout.cli.sys.stdin", mock.Mock(isatty=lambda: False)
+        ):
+            rc, output = self._run("-i", self._csv(), "--require-license")
+            self.assertEqual(rc, 3, output)
+            self.assertIn("license required", output)
+
+    def test_require_license_allows_a_valid_one(self):
+        with self._patched_license_env() as default_paths, self._fake_tty(
+            self._token()
+        ):
+            rc, output = self._run("-i", self._csv(), "--require-license")
+            self.assertEqual(rc, 0, output)
+            self.assertTrue(default_paths[0].exists())
+
+
+def _license_public_key(seed):
+    from tests.test_licensing import public_key
+
+    return public_key(seed)

@@ -29,8 +29,29 @@ haql-closeout = "haql_closeout.cli:main"
 Homepage = "https://github.com/No1MLEngineer/haql-closeout"
 Repository = "https://github.com/No1MLEngineer/haql-closeout"
 
+[dependencies]
+haql-qc = ">=0.4.1"
+
 [tool.hatch.version]
 path = "haql_closeout/_version.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["haql_closeout"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+
+[tool.mypy]
+python_version = "3.9"
+warn_redundant_casts = true
+warn_unused_ignores = true
+strict = false
+mypy_path = "../volve-qc"
+
+[[tool.mypy.overrides]]
+module = "haql_qc.*"
+ignore_errors = true

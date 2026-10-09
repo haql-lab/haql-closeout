@@ -57,6 +57,33 @@ the input file.
 (the first contributing sold row for that date) rather than the sole culprit,
 and `context.note` says so explicitly.
 
+## Attestation — sign the closeout so nobody can rewrite it
+
+A closeout is a legal-ish artifact: a signed attestation makes the report
+offline-provable, so a counterparty can confirm it is exactly what this tool
+produced, unedited.
+
+```bash
+# 1. Generate a signer keypair once (keep seed.key private)
+haql-closeout --generate-keypair > keypair.txt
+grep "^seed" keypair.txt | awk '{print $NF}' > seed.key
+
+# 2. Run and sign in one pass
+haql-closeout -i production.csv -r closeout.json --attest --sign-key seed.key
+
+# 3. Verify against the published key hash
+haql-closeout --verify closeout.json.attest.json --trust-key-hash <public_key_sha256>
+```
+
+- `--sign-key FILE` (or `$HAQL_QC_SIGN_KEY`) takes a 64-hex seed. Missing key
+  with `--attest` is an exit-2 usage error; the seed is never written or
+  logged.
+- Attestation covers the report file hash **and** a root hash over every
+  finding, so editing any single issue breaks verification.
+- `--bundle out.zip` packs report + attestation into a deterministic zip
+  (`MANIFEST.json` lists each member's sha256) — byte-identical for
+  identical inputs.
+
 ## License
 
 Proprietary, source-available. See LICENSE.
