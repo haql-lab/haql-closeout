@@ -75,7 +75,9 @@ def _license_fail(msg: str) -> int:
     return EXIT_NO_LICENSE
 
 
-def _check_license(explicit=None) -> tuple[bool, str]:
+def _check_license(
+    explicit=None, *, device_id: str | None = None
+) -> tuple[bool, str]:
     """Check the license, prompting for first-time activation on a terminal.
 
     Mirrors haql-qc's activation flow: a user who just installed the package
@@ -89,13 +91,15 @@ def _check_license(explicit=None) -> tuple[bool, str]:
     """
     from haql_qc import licensing
 
-    result = licensing.check(explicit)
+    result = licensing.check(
+        explicit, product="closeout", device_id=device_id
+    )
     if result.valid or not sys.stdin.isatty():
         return result.valid, result.reason or "no reason given"
 
     print(
         f"haql-closeout: no valid license found ({result.reason}).\n"
-        "Paste your license key (HAQL1.<payload>.<signature>), or press "
+        "Paste your license key (HAQL2.<payload>.<signature>), or press "
         "Enter to continue in free evaluation mode: ",
         end="",
         flush=True,
@@ -109,7 +113,9 @@ def _check_license(explicit=None) -> tuple[bool, str]:
         print("(free evaluation mode)", flush=True)
         return False, "no license entered; continuing in evaluation mode"
 
-    verified = licensing.verify_token(token)
+    verified = licensing.verify_token(
+        token, product="closeout", device_id=device_id
+    )
     if not verified.valid:
         print(
             f"haql-closeout: entered license rejected: {verified.reason}",
@@ -156,8 +162,15 @@ def main(argv=None):
     )
     p.add_argument(
         "--license-file",
-        help="path to a signed HAQL1 license. Defaults to $HAQL_LICENSE_FILE, "
+        help="path to a signed HAQL2 license. Defaults to $HAQL_LICENSE_FILE, "
         "then $HAQL_LICENSE, then ~/.config/haql/license.key.",
+    )
+    p.add_argument(
+        "--license-device-id",
+        help=(
+            "32-hex device id to present when this license is node-locked or "
+            "seat-bound (defaults to the machine id)."
+        ),
     )
     p.add_argument(
         "--require-license",
@@ -219,7 +232,9 @@ def main(argv=None):
 
         from haql_qc import licensing
 
-        result = licensing.check(args.license_file)
+        result = licensing.check(
+            args.license_file, product="closeout", device_id=args.license_device_id
+        )
         print(_json.dumps(result.summary(), indent=2, sort_keys=True))
         return 0 if result.valid else 3
 
@@ -261,9 +276,15 @@ def main(argv=None):
     if args.require_license:
         from haql_qc import licensing
 
-        valid, _reason = _check_license(args.license_file)
+        valid, _reason = _check_license(
+            args.license_file, device_id=args.license_device_id
+        )
         if not valid:
-            r = licensing.check(args.license_file)
+            r = licensing.check(
+                args.license_file,
+                product="closeout",
+                device_id=args.license_device_id,
+            )
             return _license_fail(
                 f"license required and not satisfied: {r.reason}. "
                 f"Set $HAQL_LICENSE, or pass --license-file. "
@@ -271,7 +292,9 @@ def main(argv=None):
             )
 
     # First-run activation on the default (evaluation) path.
-    _valid, _reason = _check_license(args.license_file)
+    _valid, _reason = _check_license(
+        args.license_file, device_id=args.license_device_id
+    )
     del _reason
 
     path = Path(args.input)
