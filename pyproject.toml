@@ -8,7 +8,7 @@ description = "Deterministic month-end closeout QC for oil and gas production. C
 readme = "README.md"
 requires-python = ">=3.9"
 dynamic = ["version"]
-authors = [{ name = "haql" }]
+authors = [{ name = "haql", url = "https://github.com/haql-lab" }]
 license = { file = "LICENSE" }
 keywords = ["oil", "gas", "production", "month-end", "closeout", "reconciliation", "data-quality"]
 classifiers = [
@@ -18,7 +18,7 @@ classifiers = [
   "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
-  "License :: Other/Proprietary License",
+  "License :: OSI Approved :: MIT License",
   "Intended Audience :: Science/Research",
 ]
 
@@ -26,11 +26,12 @@ classifiers = [
 haql-closeout = "haql_closeout.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/No1MLEngineer/haql-closeout"
-Repository = "https://github.com/No1MLEngineer/haql-closeout"
+Homepage = "https://github.com/haql-lab/haql-closeout"
+Repository = "https://github.com/haql-lab/haql-closeout"
+Issues = "https://github.com/haql-lab/haql-closeout/issues"
 
 [dependencies]
-haql-qc = ">=0.4.1"
+haql-qc = ">=0.5.0"
 
 [tool.hatch.version]
 path = "haql_closeout/_version.py"

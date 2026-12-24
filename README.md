@@ -86,4 +86,4 @@ haql-closeout --verify closeout.json.attest.json --trust-key-hash <public_key_sh
 
 ## License
 
-Proprietary, source-available. See LICENSE.
+MIT. See [LICENSE](LICENSE).
